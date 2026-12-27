@@ -1,5 +1,7 @@
 # Linux Stuffs
 
+[![Dr. Dwi Wahyu Prabowo | Fasilkom UNDA](https://img.shields.io/badge/Dr._Dwi_Wahyu_Prabowo-Fasilkom_UNDA-0B2A4A?labelColor=A31F34)](https://bowo.staff.unda.ac.id)
+
 A personal collection of scripts, configurations, and fixes for Linux.
 
 Current projects:
