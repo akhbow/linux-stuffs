@@ -1,6 +1,6 @@
 # Linux Stuffs
 
-[![Dr. Dwi Wahyu Prabowo | Fasilkom UNDA](https://img.shields.io/badge/Dr._Dwi_Wahyu_Prabowo-Fasilkom_UNDA-0B2A4A?labelColor=A31F34)](https://bowo.staff.unda.ac.id)
+[![Dr. Dwi Wahyu Prabowo, S.Si., M.Eng. | Fasilkom UNDA](https://img.shields.io/badge/Dr._Dwi_Wahyu_Prabowo%2C_S.Si.%2C_M.Eng.-Fasilkom_UNDA-0B2A4A?labelColor=A31F34)](https://bowo.staff.unda.ac.id) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white)
 
 A personal collection of scripts, configurations, and fixes for Linux.
 
