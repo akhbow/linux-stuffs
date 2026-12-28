@@ -1,31 +1,28 @@
-# 🔄 GDrive Bisync Sync
-> Two-way Google Drive sync with self-healing systemd timers + a stuck-sync watchdog.
+# GDrive Bisync Sync
+> Two-way Google Drive sync on systemd timers, with a watchdog that reports repeated failures.
 > Built and tested on Fedora 44 (fuse3 / `fusermount3`), rclone v1.74.x.
 
-> **Scope note:** Google Drive credentials live in `~/.config/rclone/rclone.conf`
-> (created locally via `rclone config` / `rclone config reconnect`). **That file is
-> intentionally NOT in this repo** — you create it yourself (see Setup). Nothing in
-> this repo contains tokens, client secrets, or passwords.
+> During setup, `rclone config` or `rclone config reconnect` saves Google Drive credentials in the local file `~/.config/rclone/rclone.conf`. Keep this file, tokens, client secrets, and passwords out of the repo.
 
 ---
 
-## 📦 What's in here
+## What's in here
 
 | Path | What |
 | :--- | :--- |
 | `gdrive-do-sync.sh` | Runs `rclone bisync` (the actual two-way sync). |
 | `gdrive-refresh.sh` | Rewrites `rclone-mount.service`, clears VFS cache, restarts the mount. |
-| `gdrive-bisync-watchdog.sh` | Early-detection watchdog — alerts if the sync fails N times in a row. Does **not** auto-fix. |
+| `gdrive-bisync-watchdog.sh` | Watchdog that alerts after N consecutive sync failures. Recovery is manual. |
 | `systemd/` | The five systemd **user** units (`.service` / `.timer`) to drop into `~/.config/systemd/user/`. |
 | `docs/gdrive-setup-report.md` | Full setup report + incident log (incl. the recovery runbook). |
 | `docs/gdrive-works-unda-migration.md` | Runbook for migrating the synced folder off the FUSE mount to a real local dir. |
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 `rclone-mount.service` FUSE-mounts the whole `gdrive:` remote at `~/GoogleDrive`
-(optional — handy for browsing the rest of Drive). `gdrive-sync.timer` fires
+(optional, for browsing the rest of Drive). `gdrive-sync.timer` fires
 `gdrive-do-sync.sh` every 8 minutes; that script runs `rclone bisync` between a real
 local folder (`~/Works - UNDA`) and `gdrive:Works - UNDA` so that deletes/renames on
 either side are reconciled. `gdrive-bisync-watchdog.timer` runs every 10 minutes and
@@ -35,11 +32,10 @@ instead of days.
 
 ---
 
-## 🚀 Setup
+## Setup
 
 1. Install rclone, and confirm fuse3 tooling: `which fusermount3`.
-2. Create the `gdrive` remote (name must stay exactly `gdrive` — the scripts hardcode
-   it) and complete OAuth **yourself, interactively**:
+2. Create the `gdrive` remote (the scripts require the name `gdrive`) and complete OAuth **yourself, interactively**:
    ```bash
    rclone config create gdrive drive
    rclone config reconnect gdrive:
@@ -75,10 +71,10 @@ instead of days.
 
 ---
 
-## 🛠️ Recovery (if the watchdog alerts "GDrive bisync STUCK")
+## Recovery (if the watchdog alerts "GDrive bisync STUCK")
 
 A stuck sync is almost always a **missing bisync baseline** (rclone refuses to proceed
-without prior listings). Recovery is manual by design — an automatic resync on a missing
+without prior listings). Recovery is manual because an automatic resync on a missing
 baseline could mass-delete if the two sides had diverged:
 
 ```bash
@@ -91,23 +87,23 @@ rclone bisync "$HOME/Works - UNDA" gdrive:"Works - UNDA" \
 systemctl --user start gdrive-sync.timer
 ```
 
-The watchdog auto-clears its alert once a clean run lands. Full detail in
-`docs/gdrive-setup-report.md` (§7–§9).
+The watchdog clears its alert after a successful run. See
+`docs/gdrive-setup-report.md` (§§7-9).
 
 ---
 
-## ⚠️ Notes / gotchas
+## Notes / gotchas
 
-- **Relative timer, not `OnCalendar`.** The sync uses `OnActiveSec` + `OnUnitActiveSec`
-  (not `*:0/8`) so runs stay evenly spaced regardless of run duration — `OnCalendar`
+- The sync uses `OnActiveSec` + `OnUnitActiveSec`
+  (not `*:0/8`) so runs stay evenly spaced regardless of run duration. `OnCalendar`
   resets every hour and can fire a tick while the previous run is still active.
-- **`--max-lock 15m`** makes a killed/crashed bisync self-heal on the next tick (a lock
-  older than 15 min is treated as expired). Without it, a lock never expires and blocks
-  all future sync until deleted by hand.
-- **`loginctl enable-linger <user>`** so the user systemd instance survives logout and an
+- `--max-lock 15m` expires locks older than 15 min so bisync can resume on a
+  later timer tick after an interruption. Without it, a lock never expires and
+  blocks future syncs until deleted by hand.
+- Run `loginctl enable-linger <user>` so the user systemd instance survives logout and an
   in-flight bisync isn't killed mid-run by a desktop session end.
 - Google-native Docs/Sheets appear as "unknown size" in `rclone size` and won't have a
-  real file on disk — that's expected, not missing data.
+  real file on disk. This is expected behavior.
 
 ---
 

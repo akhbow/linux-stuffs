@@ -1,4 +1,4 @@
-# 🐧 Fedora NTFS Mount Setup
+# Fedora NTFS Mount Setup
 > Dual-driver NTFS mounting on Fedora (internal SATA HDDs + NVMe Windows partition + external HDD).
 
 This folder documents a working Fedora setup that mounts **several** Windows NTFS
@@ -12,12 +12,12 @@ partitions at boot via `/etc/fstab`, using **two different NTFS drivers** on pur
 | `/mnt/win-931g` | External HDD (removable) | `ntfs3` (in-kernel, `force`) | External disks often get left "dirty" by Windows; `force` still mounts them |
 
 > **Security note:** this repo contains **no credentials and no real disk UUIDs**.
-> Every `<UUID>` below is a placeholder — substitute your own with `blkid -U` /
+> Every `<UUID>` below is a placeholder. Substitute your own with `blkid -U` /
 > `lsblk -f`. Your actual values live in `/etc/fstab` on the machine.
 
 ---
 
-## 📦 What's in here
+## What's in here
 
 | Path | What |
 | :--- | :--- |
@@ -27,7 +27,7 @@ partitions at boot via `/etc/fstab`, using **two different NTFS drivers** on pur
 
 ---
 
-## 🔍 The core problem (same as every dual-boot)
+## The core problem (same as every dual-boot)
 
 Windows (Fast Startup / Hibernation) leaves NTFS partitions in a **"dirty"** state.
 Linux refuses write access to avoid corruption. Fix: **`ntfsfix`** clears the dirty
@@ -35,7 +35,7 @@ flag non-destructively (no `chkdsk` needed). Then mount with the right driver.
 
 ---
 
-## 🚀 Setup
+## Setup
 
 ### 1. Install `ntfs-3g` (the kernel `ntfs3` driver needs no install)
 ```bash
@@ -62,8 +62,8 @@ sudo mount -a        # mount everything (or just reboot)
 ```
 
 ### 5. External HDD
-The external disk may be powered off (then it simply won't mount — that's expected,
-`nofail` keeps boot clean). When it's on, mount it with:
+If the external disk is powered off, it will not mount. The
+`nofail` option lets boot continue. When it's on, mount it with:
 ```bash
 ./scripts/mount_external.sh
 ```
@@ -71,10 +71,10 @@ It finds the disk by UUID, clears the dirty flag, and mounts with `ntfs3 force`.
 
 ---
 
-## 🔧 Why two drivers? (`ntfs-3g` vs `ntfs3`)
-- **`ntfs3`** is the modern in-kernel driver — faster, lower overhead, good for the
+## Why two drivers? (`ntfs-3g` vs `ntfs3`)
+- `ntfs3` runs in the kernel. Its speed and lower overhead suit the
   NVMe system partition and removable disks.
-- **`ntfs-3g`** is the long-standing FUSE/userspace driver — extremely mature, handles
+- `ntfs-3g` is the long-standing FUSE userspace driver. It handles
   edge cases some setups still hit on big spinning HDDs.
 - Both are fine; the mix here is just what was verified working on this Fedora box.
   You can switch any line to `ntfs3` (drop `force` for internal disks) if you prefer.
@@ -84,13 +84,13 @@ It finds the disk by UUID, clears the dirty flag, and mounts with `ntfs3 force`.
 | :--- | :--- |
 | `uid=1000,gid=1000` | Own the mount as your user (no `sudo` needed to read/write). |
 | `windows_names` | Reject filenames invalid on Windows (avoids cross-OS surprises). |
-| `noatime` | Don't update access time on read — less wear on HDDs, faster. |
+| `noatime` | Skipping access-time updates on reads reduces HDD wear and improves speed. |
 | `nofail` | Boot won't hang if the disk (esp. external) is absent. |
 | `force` (external only) | Mount even if the dirty flag is set (after `ntfsfix`). |
 
 ---
 
-## ✅ Verification
+## Verification
 ```bash
 mount | grep win-        # confirm all expected mounts are up
 ls -ld /mnt/win-*      # should be your user (drwxr-xr-x, owner 1000)

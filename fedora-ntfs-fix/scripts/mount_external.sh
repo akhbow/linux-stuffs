@@ -17,9 +17,9 @@ if [ -z "$DEV_PATH" ]; then
 fi
 
 echo "Clearing dirty flag on $DEV_PATH ..."
-sudo ntfsfix "$DEV_PATH" || echo "  (ntfsfix skipped — disk may already be clean)"
+sudo ntfsfix "$DEV_PATH" || echo "  (ntfsfix skipped. The disk may already be clean.)"
 
-echo "Mounting $DEV_PATH -> $MOUNT_POINT (ntfs3, force) ..."
+echo "Mounting $DEV_PATH at $MOUNT_POINT (ntfs3, force) ..."
 sudo mount -t ntfs3 "$DEV_PATH" "$MOUNT_POINT" -o force,uid=1000,gid=1000,windows_names,noatime
 
 echo "Done. External HDD available at $MOUNT_POINT"

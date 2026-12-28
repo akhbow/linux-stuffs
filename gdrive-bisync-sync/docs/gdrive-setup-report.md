@@ -1,4 +1,4 @@
-# Google Drive rclone Sync — Setup Report
+# Google Drive rclone Sync Setup Report
 
 **Purpose:** This session brought the `gdrive` rclone bisync project (defined in `~/CLAUDE.md`) up from scratch on this laptop (Fedora 44), after a full OS wipe had erased the previous `rclone.conf`. This report exists so the same setup can be replicated cleanly on a new PC without re-discovering the same gotchas.
 
@@ -16,22 +16,22 @@ Four systemd **user** units + two scripts, all built around one rclone remote na
 | `rclone-mount.service` | FUSE-mounts the whole `gdrive:` remote live at `~/GoogleDrive` |
 | `~/gdrive-refresh.sh` | (Re)writes `rclone-mount.service`, clears VFS cache, restarts the mount |
 | `~/gdrive-do-sync.sh` | Runs `rclone bisync` between `~/GoogleDrive/Works - UNDA` (the mounted path) and `gdrive:Works - UNDA` |
-| `gdrive-sync.service` + `gdrive-sync.timer` | **New this session** — runs `gdrive-do-sync.sh` automatically every ~8 minutes |
+| `gdrive-sync.service` + `gdrive-sync.timer` | Added in this session to run `gdrive-do-sync.sh` automatically every ~8 minutes |
 
-Note the sync is bisyncing a path that is *itself* the live FUSE mount, not a separate offline copy — so the mount already gives near-live read/write access to Drive; the periodic bisync is a reconciliation safety net (catches deletes/renames, cache edge cases), not what makes changes "show up."
+Bisync uses the live FUSE mount. The mount already provides near-live read/write access to Drive. Periodic bisync reconciles deletions, renames, and cache edge cases.
 
 ## 2. Bugs found and fixed this session
 
 These were latent bugs in the existing scripts/config, invisible until an actual fresh bring-up was attempted. **Check for the same issues if these scripts are copied to the new PC as-is:**
 
-1. **OAuth token missing.** `rclone.conf` had only `[gdrive]` / `type = drive` — no token. The remote had been created but OAuth was never completed. Fixed by running `rclone config reconnect gdrive:` interactively (opens `http://127.0.0.1:53682/auth?state=...` — must be opened in a browser **on the same machine**, since it's a localhost redirect).
-   - **Gotcha:** don't auto-answer the reconnect wizard's prompts (e.g. piping `yes y`). One of its questions is *"Configure this as a Shared Drive (Team Drive)?"* — answering `y` blindly here set `team_drive = y` (a literal garbage value) in the config, which broke `rclone lsd` with `Shared drive not found: y`. Fixed by deleting the `team_drive` and `root_folder_id` lines from `rclone.conf`. **On the new PC: run the reconnect command yourself, by hand, and answer `n` to the Team Drive prompt** (this is a personal "My Drive" folder, not a Shared Drive).
+1. The `rclone.conf` file contained only `[gdrive]` / `type = drive`. The remote existed, but OAuth had never been completed and there was no token. Running `rclone config reconnect gdrive:` interactively fixed this. The command opens `http://127.0.0.1:53682/auth?state=...`, which must be opened in a browser on the same machine because it redirects to localhost.
+   - Answer each reconnect prompt interactively. Piping `yes y` into the wizard answered *"Configure this as a Shared Drive (Team Drive)?"* with `y`, which set `team_drive = y` and caused `rclone lsd` to return `Shared drive not found: y`. Deleting `team_drive` and `root_folder_id` from `rclone.conf` fixed the error. On the new PC, run the reconnect command yourself and answer `n` to the Team Drive prompt because this is a personal "My Drive" folder.
 
-2. **Wrong hardcoded username.** `gdrive-do-sync.sh` had `LOCAL="$HOME/GoogleDrive/Works - UNDA"` — a leftover from a different machine/user. Fixed to `$HOME/GoogleDrive/Works - UNDA`. **On the new PC, this line must be updated again to match that machine's actual `$HOME`.**
+2. I found a leftover hardcoded username in the `LOCAL` path in `gdrive-do-sync.sh`. I sanitized the path in this repo to `$HOME/GoogleDrive/Works - UNDA`. On the new PC, verify that `LOCAL` matches the new PC's `$HOME`.
 
-3. **`fusermount` vs `fusermount3`.** `gdrive-refresh.sh` used plain `fusermount` (fuse2) in two places — the systemd unit's `ExecStop=` line and the force-unmount step (`fusermount -uz`). Fedora 44 defaults to fuse3, so both were changed to `fusermount3`. **On the new PC: confirm which binary actually exists (`which fusermount3`) before assuming — this depends on the distro/fuse version, not just "Fedora 44" being the target.**
+3. The setup used `fusermount` (fuse2) in two places: the systemd unit's `ExecStop=` line and the force-unmount step in `gdrive-refresh.sh` (`fusermount -uz`). Both were changed to `fusermount3` because Fedora 44 defaults to fuse3. On the new PC, check which binary exists with `which fusermount3`. This depends on the distribution and FUSE version.
 
-4. **Mount point directory doesn't auto-create.** `rclone mount` requires `~/GoogleDrive` to already exist — it does not create it. Without it, `rclone-mount.service` fails immediately with `cannot open: ... no such file or directory` and systemd restart-loops into `Start request repeated too quickly`. Fix: `mkdir -p ~/GoogleDrive` **before** first starting the service. Neither script currently does this automatically — worth adding a `mkdir -p %h/GoogleDrive` line to `gdrive-refresh.sh` if replicating.
+4. Create `~/GoogleDrive` with `mkdir -p ~/GoogleDrive` before starting the service. `rclone mount` requires the directory to exist. Without it, `rclone-mount.service` fails with `cannot open: ... no such file or directory` and systemd restarts it until it reports `Start request repeated too quickly`. Neither script creates the directory. When replicating the setup, consider adding a `mkdir -p %h/GoogleDrive` line to `gdrive-refresh.sh`.
 
 ## 3. New: periodic sync timer
 
@@ -63,18 +63,18 @@ Added because the sync previously only ran when manually invoked.
   ```
 - Enabled with: `systemctl --user daemon-reload && systemctl --user enable --now gdrive-sync.timer`
 
-**Gotcha — do not use `OnCalendar=*:0/8` for this.** It was tried first and is wrong for any run duration close to the interval:
+The first setup used `OnCalendar=*:0/8`. Avoid it when runs take close to the scheduled interval.
 - `*:0/8` is a wall-clock grid (`:00,:08,:16,...,:56`) that **resets every hour**, so the gap from `:56` to the next hour's `:00` is only **4 minutes**, not 8.
-- This dataset's bisync run takes ~5–6 minutes (currently ~20k+ files/folders listed under "Works - UNDA"), longer than that 4-minute gap.
-- Result: the tick landed while the previous run was still active. Systemd doesn't drop a missed calendar tick — it queues it and fires the instant the unit goes idle, producing an unwanted **back-to-back run with zero idle gap**, observed directly in this session (a run finished and a new one started in the same second).
+- Bisync takes ~5-6 minutes for this dataset (~20k+ files and folders listed under "Works - UNDA"), longer than the 4-minute gap.
+- One tick arrived while the previous run was active. In this setup, systemd queued the tick and fired it as soon as the unit went idle. The log showed one run ending and the next starting in the same second.
 
-**Fix used instead:** `OnActiveSec` + `OnUnitActiveSec` — a *relative* timer that schedules the next run N minutes after each run's own start, independent of wall-clock hour boundaries. This keeps consistent spacing regardless of run duration (as long as runs finish faster than the interval) and has no hour-boundary edge case. **Use this pattern on the new PC too — don't reach for `OnCalendar` unless the sync is near-instant.**
+The setup uses `OnActiveSec` and `OnUnitActiveSec` to schedule the next run N minutes after each run starts. This keeps the interval consistent when runs finish within it, including across hour boundaries. Use the same relative timer on the new PC unless the sync is nearly instantaneous.
 
 ## 4. Step-by-step replication on the new PC
 
 1. Install `rclone` and confirm fuse3 tooling (`which fusermount3`).
 2. Copy `gdrive-do-sync.sh` and `gdrive-refresh.sh` over. **Edit `LOCAL=` in `gdrive-do-sync.sh`** to match the new machine's actual `/home/<user>/GoogleDrive/Works - UNDA`. If the new PC isn't Fedora/fuse3, double check the `fusermount3` calls in `gdrive-refresh.sh` are still correct for that system.
-3. Create the `gdrive` remote (name must stay exactly `gdrive` — both scripts hardcode it) and complete OAuth **yourself, interactively**:
+3. Create the `gdrive` remote with that exact name because both scripts hardcode it. Complete OAuth interactively:
    ```
    rclone config create gdrive drive   # or: rclone config
    rclone config reconnect gdrive:
@@ -83,23 +83,23 @@ Added because the sync previously only ran when manually invoked.
 4. `mkdir -p ~/GoogleDrive` (must pre-exist before the mount service starts).
 5. Run `~/gdrive-refresh.sh` to write and start `rclone-mount.service`.
 6. Verify the mount: `systemctl --user status rclone-mount.service`, `rclone lsd gdrive:`, `ls ~/GoogleDrive`.
-7. **First-ever bisync on a new machine needs `--resync`** to establish the baseline — run manually once with the same flags as in `gdrive-do-sync.sh` plus `--resync`, then confirm `ls ~/GoogleDrive/"Works - UNDA"` and `/tmp/rclone-bisync.log` show `Bisync successful`.
+7. The first bisync on a new machine needs `--resync` to establish the baseline. Run it manually with the flags in `gdrive-do-sync.sh` plus `--resync`. Check that `ls ~/GoogleDrive/"Works - UNDA"` shows the files and that `/tmp/rclone-bisync.log` shows `Bisync successful`.
 8. Set up `gdrive-sync.service` + `gdrive-sync.timer` as in section 3 above (using the relative-timer pattern, not `OnCalendar`).
 9. `systemctl --user daemon-reload && systemctl --user enable --now gdrive-sync.timer`.
 
 ## 5. Verification checklist (also matches CLAUDE.md's standing instruction)
 
-- `systemctl --user status rclone-mount.service` → `active (running)`, same PID persists (no restart loop)
-- `rclone lsd gdrive:` → lists folders without error
-- `ls ~/GoogleDrive/"Works - UNDA"` → shows files
-- `systemctl --user list-timers` → `gdrive-sync.timer` shows a sane next-fire time, spaced correctly from the last trigger
-- `journalctl --user -u gdrive-sync.service` → each run shows `Starting` → `Finished` with no overlapping `Starting` lines while a previous run is still active
-- `tail /tmp/rclone-bisync.log` → ends in `Bisync successful`
+- Check that `systemctl --user status rclone-mount.service` reports `active (running)` and the same PID persists without a restart loop.
+- Check that `rclone lsd gdrive:` lists folders without error.
+- Check that `ls ~/GoogleDrive/"Works - UNDA"` shows files.
+- Verify that `systemctl --user list-timers` shows a next run for `gdrive-sync.timer` at the expected interval from the last trigger.
+- Check `journalctl --user -u gdrive-sync.service` for `Starting` followed by `Finished` on each run, with no overlapping `Starting` lines.
+- Check that `tail /tmp/rclone-bisync.log` ends in `Bisync successful`.
 
 ## 6. Current live config (as of 2026-07-14, laptop + PC)
 
-- Remote: `gdrive` (type `drive`, personal My Drive — no `team_drive` set)
-- Mount: `~/GoogleDrive`, via `rclone-mount.service` — intentionally `inactive`/`disabled` on **both** machines since the `Works - UNDA` migration off the mount (see `gdrive-works-unda-migration.md`); confirmed on the PC 2026-07-14 (`~/GoogleDrive` empty, `Works - UNDA` not reachable through it, `rclone lsd gdrive:` still works fine directly against the remote)
+- Remote: `gdrive` (type `drive`, personal My Drive, no `team_drive` set)
+- Mount: `~/GoogleDrive` via `rclone-mount.service`. The service has been `inactive` and `disabled` on both machines since the `Works - UNDA` migration (see `gdrive-works-unda-migration.md`). On 2026-07-14, the PC had an empty `~/GoogleDrive` with no access to `Works - UNDA` through it, while `rclone lsd gdrive:` still worked against the remote.
 - Synced folder: `Works - UNDA`
 - Sync cadence: every ~8 minutes via `gdrive-sync.timer` (relative timer)
 - Bisync flags: `--exclude "**/.~lock.*#" --resilient --max-lock 15m --remove-empty-dirs --conflict-resolve newer --conflict-loser num` (`--max-lock 15m` added 2026-07-14, see §7)
@@ -110,27 +110,27 @@ Added because the sync previously only ran when manually invoked.
 
 **Symptom:** changes under `Works - UNDA` (noticed via the `RESEARCH IDEAS` folder specifically) stopped propagating to Drive and to the other machine. Traced via `/tmp/rclone-bisync.log` and `journalctl --user -u gdrive-sync.service`.
 
-**Root cause — two compounding gaps in the original setup:**
-1. `gdrive-do-sync.sh` never passed `--max-lock` to `rclone bisync`. rclone's default for that flag is `0`, meaning lock files **never auto-expire**. The log's "Expires at 2226-05-26" isn't a bug — it's rclone's literal encoding of "never," which was easy to misread as a malfunction.
-2. On the laptop, a bisync run in progress was killed by **SIGTERM** when the user logged out of the KDE session (`journalctl` showed `org.kde.LogoutPrompt` → `org.kde.Shutdown` → the running `gdrive-sync.service` killed with `code=killed, status=15/TERM`, 8 minutes into that run). Root enabler: `loginctl show-user <user> -p Linger` was `Linger=no`, so systemd tears down the entire `--user` instance — and every unit in it — on logout instead of letting background units finish. The killed rclone process never got a chance to delete its own `.lck` file.
+Two gaps in the original setup caused the stale lock.
+1. `gdrive-do-sync.sh` did not pass `--max-lock` to `rclone bisync`. The default is `0`, so lock files never expire. Rclone encodes "never" as "Expires at 2226-05-26" in the log.
+2. KDE logout on the laptop sent SIGTERM to a bisync run. At 8 minutes into the run, `journalctl` showed `org.kde.LogoutPrompt`, then `org.kde.Shutdown`, and then `gdrive-sync.service` exiting with `code=killed, status=15/TERM`. The command `loginctl show-user <user> -p Linger` returned `Linger=no`, so systemd shut down the entire `--user` instance and its units at logout. Rclone could not remove its `.lck` file.
 
-Once orphaned, the lock never expired (gap 1) and blocked every subsequent timer tick — across a reboot, ~12 hours, dozens of ticks — with `prior lock file found`, until it was found and deleted by hand.
+The orphaned lock never expired. It blocked dozens of timer ticks over ~12 hours, including after a reboot, with `prior lock file found`. Sync resumed after manual deletion.
 
 **Fix (applied to both laptop and PC, 2026-07-14):**
-- Added `--max-lock 15m` to `gdrive-do-sync.sh` on both machines (well above the normal ~5–12 min run time for this dataset). A lock older than that is now treated as expired automatically, so a killed/crashed run self-heals on the next timer tick — no more manual `rclone deletefile`.
+- Added `--max-lock 15m` to `gdrive-do-sync.sh` on both machines. Normal runs took ~5-12 minutes for this dataset. After an interrupted run, the lock expires and a later timer tick can resume without a manual `rclone deletefile`.
 - `loginctl enable-linger <user>` on both machines, so the user's systemd `--user` instance now survives logout/session-end and an in-flight bisync is no longer killed mid-run by a desktop logout.
 
 **Verification:** manual `~/gdrive-do-sync.sh` runs on both machines completed with `Sinkronisasi selesai dengan sukses`; the lock file's `TimeExpires` now shows a realistic ~15-minute window (confirmed via `lock file renewed for 15m0s` in the log) instead of the year 2226.
 
-**If this recurs anyway:** `cat ~/.cache/rclone/bisync/*.lck` — if `TimeExpires` is unreasonably far out and `ps -p <the PID field>` shows nothing, it's a stale lock from before this fix (or from a machine that hasn't gotten it yet); `rclone deletefile` the `.lck` path printed in the bisync error, then re-run. Should no longer occur going forward given `--max-lock`.
+If the problem returns, inspect the lock with `cat ~/.cache/rclone/bisync/*.lck`. A `TimeExpires` far in the future and no process from `ps -p <the PID field>` indicate a stale lock from before the fix or from a machine without it. Run `rclone deletefile` on the `.lck` path printed in the bisync error, then retry. The `--max-lock` setting should prevent a recurrence.
 
-## 8. Incident 2026-07-28: bisync baseline listings lost → every run aborts error 7
+## 8. Incident 2026-07-28: Missing bisync baseline caused repeated error 7
 
 **Symptom:** `gdrive-sync.timer` fires every 8 min but every run fails with exit code 7; `tail /tmp/rclone-bisync.log` shows `Bisync critical error: cannot find prior Path1 or Path2 listings, likely due to critical error on prior run` repeatedly (started 2026-07-25 16:49, hundreds of failed ticks).
 
-**Root cause:** the active baseline listing files `~/.cache/rclone/bisync/*..gdrive_Works_-_UNDA.path1.lst` and `.path2.lst` were gone — only `*.lst-old` (last good, 09:07) and `*.lst-err` (failed run, 09:16) remained. A prior run had entered the critical-error state (left a `-err` listing) and the active baseline never completed, so rclone refused to proceed. Because the script uses `--resilient`, the error is *retryable only with `--resync`* — the automatic timer ticks can never self-heal it, so it loops forever.
+The active baseline files `~/.cache/rclone/bisync/*..gdrive_Works_-_UNDA.path1.lst` and `.path2.lst` were missing. Only `*.lst-old` (last good, 09:07) and `*.lst-err` (failed run, 09:16) remained. A prior critical error left a `-err` listing before the baseline completed. With `--resilient`, recovery still required `--resync`, so each automatic retry failed.
 
-**Why `--resilient` doesn't save you here:** `--resilient` masks *transient* per-file errors and lets a run finish, but a missing/corrupt baseline is a fatal structural error it deliberately will not auto-recover from. That's by design — an automatic resync on a missing baseline could mass-delete if the two sides had diverged.
+The `--resilient` flag lets a run finish despite transient per-file errors. Rclone requires manual recovery for a missing or corrupt baseline because an automatic resync could mass-delete files if the two sides had diverged.
 
 **Fix (recovery, NOT a code change):** stop the timer, run a one-shot `--resync` with the same flags as `gdrive-do-sync.sh`, confirm `Bisync successful`, then resume the timer and verify the next automatic tick ends clean (`No changes found` / `Bisync successful`). Exact command:
 ```bash
@@ -142,23 +142,23 @@ systemctl --user stop gdrive-sync.timer
 # confirm "Bisync successful" in the log, then:
 systemctl --user start gdrive-sync.timer
 ```
-Observed result this incident: `Bisync successful` in 5m18s (only 3 files / 15 KiB transferred — sides were already nearly identical), baseline `*.path1.lst`/`*.path2.lst` recreated (595.075 B), first post-resync automatic tick → `No changes found`. Fully recovered.
+The run ended with `Bisync successful` in 5m18s. The two sides were nearly identical, so it transferred 3 files / 15 KiB. It recreated the `*.path1.lst` and `*.path2.lst` baseline files (595.075 B). The first automatic run after resync reported `No changes found`.
 
-**Divergence check before resync (read-only, safe):** `du -sh ~/Works\ -\ UNDA` + `find … -type f | wc -l` vs `rclone size gdrive:"Works - UNDA"`. This incident showed local 4.193 files / 15,0 GiB vs remote 4.201 objects / 14,8 GiB — the ~8-object gap is Google-native Docs/Sheets (Drive reports them as "unknown size"), not missing data. `--resync` with `--conflict-resolve newer` keeps the newest version of any real conflict; it does not mass-delete on its own.
+Before resync, compare the results of `du -sh ~/Works\ -\ UNDA` and `find … -type f | wc -l` with `rclone size gdrive:"Works - UNDA"`. This read-only check found 4.193 local files / 15,0 GiB and 4.201 remote objects / 14,8 GiB. Google-native Docs and Sheets account for the ~8-object gap. Drive reports their size as "unknown size". With `--conflict-resolve newer`, `--resync` keeps the newer version in a conflict and does not mass-delete on its own.
 
-**Prevention:** no code-level prevention identified — a missing baseline is a legitimate "ask the human" condition by rclone design. The actionable safeguard is **early detection**: a timer that has been erroring for >1 cycle is stuck, not recovering. A cheap watchdog (e.g. grep the last bisync log line for `Bisync successful`/`No changes found`; if absent across N consecutive ticks, alert) would catch this before it sits for 3 days. **Implemented 2026-07-28 — see §9.**
+No code-level prevention was identified because rclone requires manual recovery from a missing baseline. To detect repeated failures before they last 3 days, the watchdog can grep the last bisync result for `Bisync successful` or `No changes found` and alert if neither appears across N consecutive ticks. Section 9 describes the watchdog added on 2026-07-28.
 
-## 9. Watchdog — early detection of stuck bisync (added 2026-07-28)
+## 9. Watchdog for stuck bisync (added 2026-07-28)
 
-Detects the §8 condition automatically so it can't sit for 3 days unnoticed. **Detection + alert only — it does NOT auto-recover** (auto-resync on a missing baseline is unsafe; recovery stays manual per §8).
+The watchdog alerts when the condition in §8 persists, so it can be caught before 3 days pass. Recover manually as described in §8 because automatic resync is unsafe when the baseline is missing.
 
 **Files:**
-- `~/gdrive-bisync-watchdog.sh` — reads the last bisync result line from `/tmp/rclone-bisync.log`, counts consecutive failures, alerts at threshold.
-- `~/.config/systemd/user/gdrive-bisync-watchdog.service` — oneshot, runs the script.
-- `~/.config/systemd/user/gdrive-bisync-watchdog.timer` — fires every 10 min (`OnActiveSec=1min`, `OnUnitActiveSec=10min`, relative timer like the sync timer — avoids hour-boundary edge case from §3).
+- `~/gdrive-bisync-watchdog.sh` reads the last bisync result from `/tmp/rclone-bisync.log` and alerts at the consecutive failure threshold.
+- `~/.config/systemd/user/gdrive-bisync-watchdog.service` runs the script as a oneshot service.
+- `~/.config/systemd/user/gdrive-bisync-watchdog.timer` fires every 10 min with `OnActiveSec=1min` and `OnUnitActiveSec=10min`. Like the sync timer in §3, it uses relative timing to avoid uneven intervals at hour boundaries.
 
 **Behavior:**
-- Threshold = **3 consecutive failed runs** → alert (≈30 min vs the 3 days it sat in §8).
+- The watchdog alerts after 3 consecutive failed runs (≈30 min, compared with the 3 days in §8).
 - Alert channel: desktop `notify-send -u critical` + append to `~/.cache/rclone/bisync-watchdog.log` + drops marker file `~/.cache/rclone/bisync-watchdog.ALERT`.
 - A clean run (`Bisync successful` / `No changes found`) resets the counter to 0 and clears the alert marker.
 - State persisted in `~/.cache/rclone/bisync-watchdog.state` (`COUNTER`, `ALERTED`) so it survives across timer ticks/reboots.
@@ -170,6 +170,6 @@ systemctl --user daemon-reload
 systemctl --user enable --now gdrive-bisync-watchdog.timer
 ```
 
-**Verify:** `systemctl --user status gdrive-bisync-watchdog.timer` → active. Logic test (sandbox, 3 fake failures → alert at 3rd; clean run → reset) passed 2026-07-28.
+Run `systemctl --user status gdrive-bisync-watchdog.timer` and confirm the timer is active. The sandbox test passed on 2026-07-28. The watchdog alerted on the 3rd simulated failure and reset after a clean run.
 
 **If you get the alert:** do NOT let the watchdog fix it. Follow §8 recovery (`--resync` manually, confirm `Bisync successful`, resume `gdrive-sync.timer`). When the next clean bisync run lands, the watchdog auto-clears.

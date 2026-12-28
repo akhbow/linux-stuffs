@@ -1,4 +1,4 @@
-# Local working copies with real values — never commit
+# Ignore local working copies that contain real values.
 *.local
 *.bak
 .env

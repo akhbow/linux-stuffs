@@ -6,9 +6,9 @@ My personal [`fastfetch`](https://github.com/fastfetch-cli/fastfetch) configurat
 
 The config (`config.jsonc`) renders a boxed, two-section system summary beside the built-in Fedora logo:
 
-- **Hardware** — CPU, GPU, RAM, Disk
-- **Software** — OS, Kernel, DE, WM/Type, Packages, Shell, Terminal
-- **Uptime / Age** — uptime + total OS age (days since `/` was created, via `stat -c %W`)
+- Hardware shows CPU, GPU, RAM, and disk.
+- Software shows the OS, kernel, desktop environment, window manager and type, packages, shell, and terminal.
+- Uptime / Age shows uptime and OS age in days since `/` was created, using `stat -c %W`.
 - Color blocks (rect) at the bottom
 
 ## Install

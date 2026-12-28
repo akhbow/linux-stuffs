@@ -4,7 +4,7 @@
 # Lenovo Linux Control Utility
 #
 # NOTE (2026-08-14): Source of truth for the battery = conservation_mode
-# (caps at ~60%, best for longevity — Dr. Dwi's intent). charge_types is left
+# (caps at ~60%, best for longevity, as requested by Dr. Dwi). charge_types is left
 # at Long_Life by the kernel; we NEVER write charge_types because writing it
 # resets conservation_mode to 0 (bug 2026-08-13).
 # conservation_mode persistence is handled by lenovo-battery.service
@@ -58,7 +58,7 @@ bool_text() {
 battery_status() {
 
     # Source of truth = conservation_mode (persisted via the boot service,
-    # caps at ~60%, best for longevity — per Dr. Dwi's intent). Only fall back
+    # caps at ~60%, best for longevity, as requested by Dr. Dwi). Only fall back
     # to charge_types if conservation_mode is unavailable.
     if [[ -f "$CONSERVATION" ]]; then
 
@@ -108,7 +108,7 @@ battery_set() {
     local mode="$1"
 
     # ONLY write conservation_mode. Do NOT touch charge_types
-    # (writing it resets conservation_mode to 0 -> battery charges fully).
+    # (writing it resets conservation_mode to 0 and lets the battery charge fully).
     if [[ -f "$CONSERVATION" ]]; then
 
         case "$mode" in
@@ -139,7 +139,7 @@ status() {
 
     echo
     echo "Lenovo Control"
-    echo "────────────────────────────"
+    echo "----------------------------"
 
     printf "%-16s %s\n" "Battery" "$(battery_status)"
 
@@ -167,27 +167,27 @@ doctor() {
 
     echo
     echo "Lenovo Doctor"
-    echo "────────────────────────────"
+    echo "----------------------------"
 
     [[ -e "$DEVICE" ]] \
-        && green "✓ ideapad_acpi device"
+        && green "ideapad_acpi device"
 
     [[ -f "$CONSERVATION" ]] \
-        && green "✓ conservation_mode (primary)" \
-        || yellow "• conservation_mode missing"
+        && green "conservation_mode (primary)" \
+        || yellow "conservation_mode missing"
 
     [[ -n "$CHARGE_TYPES" ]] \
-        && green "✓ charge_types API (read-only fallback)" \
-        || yellow "• charge_types API"
+        && green "charge_types API (read-only fallback)" \
+        || yellow "charge_types API unavailable"
 
     [[ -f "$FNLOCK" ]] \
-        && green "✓ fn_lock"
+        && green "fn_lock"
 
     [[ -f "$USB" ]] \
-        && green "✓ usb_charging"
+        && green "usb_charging"
 
     [[ -f "$FAN" ]] \
-        && green "✓ fan_mode"
+        && green "fan_mode"
 
     echo
 }

@@ -1,28 +1,25 @@
-# 🛠️ Dual-Boot NTFS Mount Management
-> Optimized for CachyOS (Arch-based) & Windows 11 Environments.
-
-This repository contains scripts and configurations to resolve common mounting issues in a dual-boot setup. It specifically addresses "Locked/Dirty Partition" errors and permission issues (Read-only access) when accessing Windows drives from Linux.
+# Dual-Boot NTFS Mount Management
+These scripts and configurations address locked or dirty NTFS partitions and read-only mounts on dual-boot systems running CachyOS (Arch-based) and Windows 11.
 
 ---
 
-## ⚠️ The Core Problem
+## The Core Problem
 Windows 11 often leaves NTFS partitions in a **"dirty"** state due to **Fast Startup** or **Hibernation**. Linux kernels (even with `ntfs-3g` or `ntfs3`) will refuse to mount these with write access to prevent data corruption.
 
 ### Prerequisites (Run in Windows 11)
-Before using these scripts, ensure the following:
-1. **Disable Hibernation:** Open CMD as Admin and run `powercfg /h off`.
-2. **Disable Fast Startup:** Found in Control Panel > Power Options.
-3. **Power Action:** Always use **Restart** instead of Shutdown when switching to Linux.
+1. Open CMD as administrator and run `powercfg /h off` to disable hibernation.
+2. Disable Fast Startup in Power Options in Control Panel.
+3. Always choose Restart instead of Shutdown when switching from Windows 11 to Linux.
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 * `/scripts`: Contains automation scripts for different hardware setups.
 * `/configs`: Example snippets for `/etc/fstab`.
 
 ---
 
-## 🚀 Usage
+## Usage
 
 ### 1. PC Setup (Dual Internal Drives)
 For desktops with multiple internal drives (e.g., `/dev/sda2` and `/dev/sdb2`).
@@ -54,7 +51,7 @@ sudo ./scripts/fix_portable.sh
 
 ---
 
-## 🛠️ Technical Details: Mount Options
+## Technical Details: Mount Options
 
 | Option | Description |
 | --- | --- |
@@ -65,7 +62,7 @@ sudo ./scripts/fix_portable.sh
 
 ---
 
-## ✅ Verification
+## Verification
 
 To verify your mount permissions, run:
 

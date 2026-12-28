@@ -6,7 +6,7 @@
 # IMPORTANT (from debugging on 2026-08-13):
 #   Writing to charge_types RESETS conservation_mode to 0.
 #   So: do NOT touch charge_types. Just set conservation_mode=1
-#   (caps charging at ~60%, best for longevity — this is what Dr. Dwi wants).
+#   (caps charging at ~60%, best for longevity, as requested by Dr. Dwi).
 set -u
 CONS=$(find /sys -name conservation_mode -print -quit 2>/dev/null || true)
 if [[ -n "$CONS" ]]; then

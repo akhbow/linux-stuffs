@@ -8,16 +8,16 @@ plugged in.
 - Laptop: Lenovo IdeaPad, Fedora 44, battery `BAT1`.
 - Two sysfs APIs: `conservation_mode` (binary 0/1) and `charge_types`
   (`Fast` / `Standard` / `Long_Life`).
-- **Source of truth = `conservation_mode`** (caps at ~60%, best for longevity).
+- Use `conservation_mode` to cap charging at ~60% for battery longevity.
 - `charge_types` is NOT stable on this machine (the kernel falls back to
-  `Standard`) and writing to it **resets `conservation_mode` to 0** — do not use it.
+  `Standard`) and writing to it resets `conservation_mode` to 0. Leave it read-only.
 
 ## Files
 | File | Purpose |
 |------|---------|
 | `lenovoctl` | CLI utility: `status`, `doctor`, `battery long-life/standard/fast`, `fn on/off`, `usb on/off`. Reads & writes `conservation_mode`. |
 | `lenovo-battery-apply.sh` | Only sets `conservation_mode=1`. Runs at boot. |
-| `lenovo-battery.service` | systemd unit (oneshot, `WantedBy=multi-user.target`) → runs `lenovo-battery-apply.sh` at every boot so the profile persists. |
+| `lenovo-battery.service` | Oneshot systemd unit with `WantedBy=multi-user.target`. It runs `lenovo-battery-apply.sh` at every boot so the profile persists. |
 
 ## Install (root)
 ```bash
@@ -30,7 +30,7 @@ systemctl enable --now lenovo-battery.service
 
 ## Daily usage
 ```bash
-lenovoctl status                 # Battery -> "Long Life (conservation ~60%)"
+lenovoctl status                 # Battery shows "Long Life (conservation ~60%)"
 lenovoctl battery long-life      # cap at ~60% (default, when always plugged in)
 lenovoctl battery standard       # charge to 100% (when travelling)
 ```

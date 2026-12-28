@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fedora NTFS mount setup — internal + external Windows partitions.
+# Fedora NTFS mount setup for internal and external Windows partitions.
 # Adapted for Fedora (dnf). Supports both ntfs-3g (userspace) and ntfs3 (kernel).
 # No real UUIDs are hardcoded; edit the device list / fstab for YOUR machine.
 set -euo pipefail
@@ -23,7 +23,7 @@ echo "Mount points ready under /mnt/win-*"
 for dev in /dev/sdX2 /dev/sdY2; do
   if [ -b "$dev" ]; then
     echo "Clearing dirty flag on $dev ..."
-    sudo ntfsfix "$dev" || echo "  (ntfsfix skipped/failed on $dev — may be clean or already mounted)"
+    sudo ntfsfix "$dev" || echo "  (ntfsfix skipped or failed on $dev. The partition may be clean or already mounted.)"
   fi
 done
 

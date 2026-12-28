@@ -1,4 +1,4 @@
-# Local overrides / backups — keep real UUIDs and machine state out of the repo
+# Keep real UUIDs and machine state out of the repo by ignoring local overrides and backups.
 *.local
 *.bak
 fstab.local
