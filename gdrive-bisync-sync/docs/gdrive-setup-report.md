@@ -102,7 +102,7 @@ The setup uses `OnActiveSec` and `OnUnitActiveSec` to schedule the next run N mi
 - Mount: `~/GoogleDrive` via `rclone-mount.service`. The service has been `inactive` and `disabled` on both machines since the `Works - UNDA` migration (see `gdrive-works-unda-migration.md`). On 2026-07-14, the PC had an empty `~/GoogleDrive` with no access to `Works - UNDA` through it, while `rclone lsd gdrive:` still worked against the remote.
 - Synced folder: `Works - UNDA`
 - Sync cadence: every ~8 minutes via `gdrive-sync.timer` (relative timer)
-- Bisync flags: `--exclude "**/.~lock.*#" --resilient --max-lock 15m --remove-empty-dirs --conflict-resolve newer --conflict-loser num` (`--max-lock 15m` added 2026-07-14, see §7)
+- Bisync flags: `--exclude "**/.~lock.*#" --resilient --max-lock 30m --remove-empty-dirs --conflict-resolve newer --conflict-loser num` (`--max-lock 15m` added 2026-07-14, see §7)
 - `loginctl enable-linger <user>`: enabled on both machines 2026-07-14 (see §7)
 - Log: `/tmp/rclone-bisync.log`
 
@@ -122,6 +122,8 @@ The orphaned lock never expired. It blocked dozens of timer ticks over ~12 hours
 
 **Verification:** manual `~/gdrive-do-sync.sh` runs on both machines completed with `Sinkronisasi selesai dengan sukses`; the lock file's `TimeExpires` now shows a realistic ~15-minute window (confirmed via `lock file renewed for 15m0s` in the log) instead of the year 2226.
 
+The script now uses `--max-lock 30m`.
+
 If the problem returns, inspect the lock with `cat ~/.cache/rclone/bisync/*.lck`. A `TimeExpires` far in the future and no process from `ps -p <the PID field>` indicate a stale lock from before the fix or from a machine without it. Run `rclone deletefile` on the `.lck` path printed in the bisync error, then retry. The `--max-lock` setting should prevent a recurrence.
 
 ## 8. Incident 2026-07-28: Missing bisync baseline caused repeated error 7
@@ -136,7 +138,7 @@ The `--resilient` flag lets a run finish despite transient per-file errors. Rclo
 ```bash
 systemctl --user stop gdrive-sync.timer
 /usr/bin/rclone bisync "/home/<user>/Works - UNDA" gdrive:"Works - UNDA" \
-    --resync --resilient --max-lock 15m --remove-empty-dirs \
+    --resync --resilient --max-lock 30m --remove-empty-dirs \
     --exclude "**/.~lock.*#" --conflict-resolve newer --conflict-loser num \
     --log-file /tmp/rclone-bisync.log --log-level INFO
 # confirm "Bisync successful" in the log, then:

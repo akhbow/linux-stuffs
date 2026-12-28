@@ -63,7 +63,7 @@ instead of days.
 8. **First-ever bisync on a machine needs `--resync`** to establish the baseline:
    ```bash
    rclone bisync "$HOME/Works - UNDA" gdrive:"Works - UNDA" \
-       --resync --resilient --max-lock 15m --remove-empty-dirs \
+       --resync --resilient --max-lock 30m --remove-empty-dirs \
        --exclude "**/.~lock.*#" --conflict-resolve newer --conflict-loser num \
        --log-file /tmp/rclone-bisync.log --log-level INFO
    ```
@@ -80,7 +80,7 @@ baseline could mass-delete if the two sides had diverged:
 ```bash
 systemctl --user stop gdrive-sync.timer
 rclone bisync "$HOME/Works - UNDA" gdrive:"Works - UNDA" \
-    --resync --resilient --max-lock 15m --remove-empty-dirs \
+    --resync --resilient --max-lock 30m --remove-empty-dirs \
     --exclude "**/.~lock.*#" --conflict-resolve newer --conflict-loser num \
     --log-file /tmp/rclone-bisync.log --log-level INFO
 # confirm "Bisync successful", then:
@@ -97,7 +97,7 @@ The watchdog clears its alert after a successful run. See
 - The sync uses `OnActiveSec` + `OnUnitActiveSec`
   (not `*:0/8`) so runs stay evenly spaced regardless of run duration. `OnCalendar`
   resets every hour and can fire a tick while the previous run is still active.
-- `--max-lock 15m` expires locks older than 15 min so bisync can resume on a
+- `--max-lock 30m` expires locks older than 30 min so bisync can resume on a
   later timer tick after an interruption. Without it, a lock never expires and
   blocks future syncs until deleted by hand.
 - Run `loginctl enable-linger <user>` so the user systemd instance survives logout and an
