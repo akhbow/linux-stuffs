@@ -15,7 +15,6 @@ Windows 11 often leaves NTFS partitions in a **"dirty"** state due to **Fast Sta
 
 ## Repository Structure
 * `/scripts`: Contains automation scripts for different hardware setups.
-* `/configs`: Example snippets for `/etc/fstab`.
 
 ---
 
@@ -75,8 +74,4 @@ The output should start with `drwxrwxrwx`, indicating full access.
 
 ---
 
-*Created by [Dwi Wahyu Prabowo*](https://github.com/akhbow/)
-
-```
-
----
+*Created by [Dwi Wahyu Prabowo](https://github.com/akhbow/)*

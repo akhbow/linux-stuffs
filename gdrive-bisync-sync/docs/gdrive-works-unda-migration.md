@@ -21,7 +21,7 @@ the existing bisync at it. The mount and the rest of Drive keep their current se
   `gdrive-do-sync.sh` and `gdrive-refresh.sh` hardcode it.
 - Leave `gdrive-refresh.sh` and `rclone-mount.service` in place. They manage the
   FUSE mount for the rest of Drive and are unaffected by this change.
-- Keep the `--resync` step (Step 5). It is required the first time
+- Keep the `--resync` step (Step 6). It is required the first time
   bisync runs with a new pair of local and remote paths, per this project's
   known rclone constraints.
 - Do not delete anything on the `gdrive:` remote at any point. Every step here
